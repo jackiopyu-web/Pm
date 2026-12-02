@@ -860,27 +860,7 @@ RunService.Stepped:Connect(function()
 		v147:Attack()
 	end
 end)
-local GunAura = {}
-local gunRunning = false
 
-function GunAura.Start()
-	gunRunning = true
-	_G.AutoAttackGun = true
-	return gunRunning
-end
-
-function GunAura.Stop()
-	gunRunning = false
-	_G.AutoAttackGun = false
-	return gunRunning
-end
-
-function GunAura.Toggle()
-	if gunRunning then
-		return GunAura.Stop()
-	end
-	return GunAura.Start()
-end
 
 createFrame("Gun Aura", function()
 	return GunAura.Toggle()

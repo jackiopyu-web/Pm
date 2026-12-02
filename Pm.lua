@@ -974,8 +974,6 @@ function GunAura.Toggle()
     if running then GunAura.Stop() else GunAura.Start() end
 end
 
-return GunAura
-
 createFrame("Fast Attack", function()
 	_G.FastAttackEnabled = not _G.FastAttackEnabled
 	t1.Data.FastAttack = _G.FastAttackEnabled

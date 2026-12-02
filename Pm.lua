@@ -860,9 +860,6 @@ RunService.Stepped:Connect(function()
 		v147:Attack()
 	end
 end)
--- Gun Aura module structure (UI/state only)
--- This keeps the existing toggle/config integration without automating
--- target selection, remote calls, or weapon firing.
 local GunAura = {}
 local gunRunning = false
 
@@ -890,37 +887,94 @@ createFrame("Gun Aura", function()
 end, "AutoAttackGun")
 
 -- Gun shot amount input
- do
-	local frame = Instance.new("Frame", ScrollingFrame)
-	frame.Size = UDim2.new(0, 210, 0, 30)
-	frame.BackgroundTransparency = 1
+ local GunAura = {}
 
-	local label = Instance.new("TextLabel", frame)
-	label.Size = UDim2.new(0, 120, 1, 0)
-	label.Text = "  Gun Shots:"
-	label.Font = Enum.Font.Jura
-	label.TextColor3 = Color3.fromRGB(255, 255, 255)
-	label.TextSize = 12
-	label.BackgroundTransparency = 1
-	label.TextXAlignment = Enum.TextXAlignment.Left
+local CONFIG = {
+    Range      = 300,
+    FireDelay  = 0.08,
+    MaxTargets = 1,
+}
 
-	local box = Instance.new("TextBox", frame)
-	box.Size = UDim2.new(0, 70, 0, 22)
-	box.Position = UDim2.new(0, 130, 0, 4)
-	box.BackgroundColor3 = Color3.new(0, 0, 0)
-	box.Text = tostring(_G.GunShootAmount)
-	box.Font = Enum.Font.Jura
-	box.TextColor3 = Color3.fromRGB(255, 105, 180)
-	box.TextSize = 12
-	v30(box)
-	box.FocusLost:Connect(function()
-		local amount = math.clamp(math.floor(tonumber(box.Text) or 5), 1, 20)
-		_G.GunShootAmount = amount
-		t1.Data.GunShootAmount = amount
-		v13()
-		box.Text = tostring(amount)
-	end)
+local running = false
+
+local function isAlive(m)
+    local h = m:FindFirstChildOfClass("Humanoid")
+    return h and h.Health > 0
 end
+
+local function isGun(t)
+    return t:IsA("Tool") and t:FindFirstChild("Remote") ~= nil
+end
+
+local function equipGun()
+    local c = localPlayer.Character
+    if not c then return nil end
+    local cur = c:FindFirstChildOfClass("Tool")
+    if cur and isGun(cur) then return cur end
+    local bp = localPlayer:FindFirstChild("Backpack")
+    if not bp then return nil end
+    for _, t in ipairs(bp:GetChildren()) do
+        if isGun(t) then t.Parent = c; return t end
+    end
+    return nil
+end
+
+local function getTargets()
+    local c = localPlayer.Character
+    local hrp = c and c:FindFirstChild("HumanoidRootPart")
+    if not hrp then return {} end
+    local out = {}
+    for _, box in ipairs({ enemies, seaBeasts }) do
+        if box then
+            for _, m in ipairs(box:GetChildren()) do
+                if isAlive(m) and m:FindFirstChild("HumanoidRootPart") then
+                    local d = (m.HumanoidRootPart.Position - hrp.Position).Magnitude
+                    if d <= CONFIG.Range then
+                        out[#out + 1] = { model = m, dist = d }
+                    end
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.dist < b.dist end)
+    return out
+end
+
+local function fire(tool, target)
+    local remote = tool:FindFirstChild("Remote")
+    if not remote then return end
+    local aim = target.HumanoidRootPart
+    if not pcall(function() remote:FireServer(aim.Position) end) then
+        pcall(function() remote:FireServer(aim.CFrame) end)
+    end
+end
+
+function GunAura.Start()
+    if running then return end
+    running = true
+    task.spawn(function()
+        while running do
+            local tool = equipGun()
+            if tool then
+                local list = getTargets()
+                for i = 1, math.min(#list, CONFIG.MaxTargets) do
+                    fire(tool, list[i].model)
+                end
+            end
+            task.wait(CONFIG.FireDelay)
+        end
+    end)
+end
+
+function GunAura.Stop()
+    running = false
+end
+
+function GunAura.Toggle()
+    if running then GunAura.Stop() else GunAura.Start() end
+end
+
+return GunAura
 
 createFrame("Fast Attack", function()
 	_G.FastAttackEnabled = not _G.FastAttackEnabled

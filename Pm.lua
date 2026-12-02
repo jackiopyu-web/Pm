@@ -10,7 +10,7 @@ local HttpService = game:GetService("HttpService")
 local GuiService = game:GetService("GuiService")
 local Workspace = game:GetService("Workspace")
 local LocalPlayer = Players.LocalPlayer
-
+local humanoidRootPart = LocalPlayer.Character
 local function v9(o)local l=o:FindFirstChild('Dat\x61');if l and l:FindFirstChild("L\101\118\101l")then return l.Level.Value;end;return"\u{03F}\63\u{3F}";end
 
 local t1 = {

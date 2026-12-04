@@ -1,19 +1,3 @@
--- Deobfuscated by deobf (dynamic trace)
--- source: in.lua
--- NOTE: reconstructed from observed behaviour; branches that were not taken
---       during the trace are missing and conditions are only noted in comments.
--- run status: finished
--- 29242 statements recorded in 28.21s
--- URLs requested:
---   https://raw.githubusercontent.com/Code4Zaaa/arvyn/refs/heads/main/Utility/ServerReporter.luau
--- remotes fired/invoked:
---   ReplicatedStorage.Remotes.CommE
--- non-standard globals touched: FARM_RANGE, Range, ply, Core, Spawn, Wait, Number, LookM, Boud, RDeath, RemoveDamage, LookMV3, SpectatePlys, InfAblities
-
--- [deobf] folded 8 repeated calls into 3 helper functions and 9 unrolled runs into loops
--- loadstring() of 2436 bytes, its source:
--- |  --[[ 34 comment lines ]] return setfenv(function(...) return tVdPh(...) end, setmetatable({ ["tVdPh"] = ... }, { __index = getfenv((...)) })) 
--- [deobf] removed 59 lines of the obfuscator's environment/anti-tamper probes
 local RunService = game:GetService("RunService")
 getgenv().Core = Core
 game.Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")

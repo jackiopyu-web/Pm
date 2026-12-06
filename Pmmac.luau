@@ -56,7 +56,7 @@ local function isCurrentSession()
 end
 
 local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "ProjectMommy_MacroOnly"
+screenGui.Name = "macro"
 screenGui.ResetOnSpawn = false
 screenGui.IgnoreGuiInset = true
 screenGui.DisplayOrder = 10000

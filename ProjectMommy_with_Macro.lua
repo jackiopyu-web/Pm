@@ -884,93 +884,274 @@ createFrame("Gun Aura", function()
 	return GunAura.Toggle()
 end, "AutoAttackGun")
 
--- Gun shot amount input
- local GunAura = {}
+-- Gun shot amount inpu
 
-local CONFIG = {
-    Range      = 300,
-    FireDelay  = 0.08,
-    MaxTargets = 1,
+local Gun Aura = {}
+
+local Players    = game:GetService("Players")
+local RepStorage = game:GetService("ReplicatedStorage")
+local WS         = workspace
+local player     = Players.LocalPlayer
+
+local Net           = RepStorage:WaitForChild("Modules"):WaitForChild("Net")
+local ShootGunEvent = Net:WaitForChild("RE/ShootGunEvent")
+local Validator2    = RepStorage:WaitForChild("Remotes"):WaitForChild("Validator2")
+
+local shootFunc, idx, dragonReady = nil, {}, false
+local running    = false
+local loopThread = nil
+
+local LIMB_PARTS = {
+    "Head", "UpperTorso", "LowerTorso",
+    "LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm",
+    "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg",
+    "HumanoidRootPart"
 }
 
-local running = false
+local VALID_SEA_ENEMIES = {
+    "Terrorshark", "Shark", "Piranha",
+    "Fish Crew Member", "Haunted Crew Member",
+    "FishBoat", "PirateBrigade", "PirateGrandBrigade"
+}
 
-local function isAlive(m)
-    local h = m:FindFirstChildOfClass("Humanoid")
-    return h and h.Health > 0
-end
+local AttackRange = 450
 
-local function isGun(t)
-    return t:IsA("Tool") and t:FindFirstChild("Remote") ~= nil
-end
-
-local function equipGun()
-    local c = localPlayer.Character
-    if not c then return nil end
-    local cur = c:FindFirstChildOfClass("Tool")
-    if cur and isGun(cur) then return cur end
-    local bp = localPlayer:FindFirstChild("Backpack")
-    if not bp then return nil end
-    for _, t in ipairs(bp:GetChildren()) do
-        if isGun(t) then t.Parent = c; return t end
+local function getRandomLimb(character)
+    if not character then return nil end
+    local available = {}
+    for _, name in ipairs(LIMB_PARTS) do
+        local part = character:FindFirstChild(name)
+        if part and part:IsA("BasePart") then
+            available[#available + 1] = part
+        end
     end
-    return nil
+    if #available == 0 then return character:FindFirstChild("HumanoidRootPart") end
+    return available[math.random(1, #available)]
 end
 
-local function getTargets()
-    local c = localPlayer.Character
-    local hrp = c and c:FindFirstChild("HumanoidRootPart")
-    if not hrp then return {} end
-    local out = {}
-    for _, box in ipairs({ enemies, seaBeasts }) do
-        if box then
-            for _, m in ipairs(box:GetChildren()) do
-                if isAlive(m) and m:FindFirstChild("HumanoidRootPart") then
-                    local d = (m.HumanoidRootPart.Position - hrp.Position).Magnitude
-                    if d <= CONFIG.Range then
-                        out[#out + 1] = { model = m, dist = d }
+local function initDragon()
+    if dragonReady then return end
+    local success = pcall(function()
+        local cc = require(RepStorage:WaitForChild("Controllers"):WaitForChild("CombatController"))
+        for _, v in ipairs(debug.getupvalues(cc.Attack)) do
+            if type(v) == "function" then
+                for i, uv in ipairs(debug.getupvalues(v)) do
+                    if uv == 727595 then
+                        shootFunc = v
+                        idx = { u25 = i-3, u21 = i-2, u24 = i-1, u20 = i, u22 = i+1, u23 = i+2, u26 = i+3 }
+                        break
+                    end
+                end
+                if shootFunc then break end
+            end
+        end
+    end)
+    if success and shootFunc then dragonReady = true end
+end
+
+local function fireShot(pos, hit)
+    if not shootFunc then return end
+    local u20 = debug.getupvalue(shootFunc, idx.u20)
+    local u21 = debug.getupvalue(shootFunc, idx.u21)
+    local u22 = debug.getupvalue(shootFunc, idx.u22)
+    local u23 = debug.getupvalue(shootFunc, idx.u23)
+    local u24 = debug.getupvalue(shootFunc, idx.u24)
+    local u25 = debug.getupvalue(shootFunc, idx.u25)
+    local u26 = debug.getupvalue(shootFunc, idx.u26)
+    local u79 = u25 * u21
+    local u80 = (u24 * u21 + u25 * u20) % u22
+    u80 = (u80 * u22 + u79) % u23
+    u24 = math.floor(u80 / u22)
+    u25 = u80 - u24 * u22
+    u26 = u26 + 1
+    debug.setupvalue(shootFunc, idx.u24, u24)
+    debug.setupvalue(shootFunc, idx.u25, u25)
+    debug.setupvalue(shootFunc, idx.u26, u26)
+    Validator2:FireServer(math.floor(u80 / u23 * 16777215), u26)
+    ShootGunEvent:FireServer(pos, { hit })
+end
+
+local function getAllPlayerBoatModels()
+    local models = {}
+    local boats = WS:FindFirstChild("Boats")
+    if boats then
+        for _, v in ipairs(boats:GetChildren()) do
+            local owner = v:FindFirstChild("Owner")
+            if owner and owner.Value and tostring(owner.Value) ~= "" then
+                models[v.Name] = true
+            end
+        end
+    end
+    return models
+end
+
+local function IsSilentAimEnemy(target)
+    if not target or target == player then return false end
+    local main = player:FindFirstChild("PlayerGui") and player.PlayerGui:FindFirstChild("Main")
+    local frame = main and main:FindFirstChild("Allies")
+        and main.Allies:FindFirstChild("Container")
+        and main.Allies.Container:FindFirstChild("Allies")
+        and main.Allies.Container.Allies:FindFirstChild("ScrollingFrame")
+        and main.Allies.Container.Allies.ScrollingFrame:FindFirstChild("Frame")
+    if frame and frame:FindFirstChild(target.Name) then return false end
+    local myTeam = player.Team
+    local targetTeam = target.Team
+    if myTeam and targetTeam and myTeam.Name == "Marines" and targetTeam.Name == "Marines" then return false end
+    return true
+end
+
+local function IsRubberTarget(target)
+    local isRubber = false
+    pcall(function()
+        local fruit = target.Data.DevilFruit.Value
+        if typeof(fruit) == "string" and fruit:find("Rubber") then
+            isRubber = true
+        end
+    end)
+    return isRubber
+end
+
+local function getClosestSeaTarget()
+    local char = player.Character
+    if not char then return nil end
+    local myHRP = char:FindFirstChild("HumanoidRootPart")
+    if not myHRP then return nil end
+
+    local best, bestDist = nil, AttackRange
+    local playerBoats = getAllPlayerBoatModels()
+
+    if _G.GunM1Mobs then
+        local seaBeasts = WS:FindFirstChild("SeaBeasts")
+        if seaBeasts then
+            for _, e in ipairs(seaBeasts:GetChildren()) do
+                local hrp = e:FindFirstChild("HumanoidRootPart")
+                local hp = e:FindFirstChild("Health")
+                if hrp and hp and hp:IsA("ValueBase") and hp.Value > 0 then
+                    local segment = e:FindFirstChild("Leviathan Segment")
+                    if segment then
+                        local dist = (segment.Position - myHRP.Position).Magnitude
+                        if dist < bestDist then
+                            bestDist = dist
+                            best = segment
+                        end
+                    end
+                    local dist = (hrp.Position - myHRP.Position).Magnitude
+                    if dist < bestDist then
+                        bestDist = dist
+                        best = getRandomLimb(e) or hrp
                     end
                 end
             end
         end
-    end
-    table.sort(out, function(a, b) return a.dist < b.dist end)
-    return out
-end
 
-local function fire(tool, target)
-    local remote = tool:FindFirstChild("Remote")
-    if not remote then return end
-    local aim = target.HumanoidRootPart
-    if not pcall(function() remote:FireServer(aim.Position) end) then
-        pcall(function() remote:FireServer(aim.CFrame) end)
+        local enemies = WS:FindFirstChild("Enemies")
+        if enemies then
+            for _, e in ipairs(enemies:GetChildren()) do
+                if not table.find(VALID_SEA_ENEMIES, e.Name) then continue end
+                if playerBoats[e.Name] then continue end
+
+                local engine = e:FindFirstChild("Engine")
+                local isBoat = engine and e:FindFirstChild("VehicleSeat")
+                if isBoat then
+                    local hp = e:FindFirstChild("Health")
+                    if hp and hp:IsA("ValueBase") and hp.Value > 0 then
+                        local dist = (engine.Position - myHRP.Position).Magnitude
+                        if dist < bestDist then
+                            bestDist = dist
+                            best = engine
+                        end
+                    end
+                else
+                    local hrp = e:FindFirstChild("HumanoidRootPart")
+                    local hum = e:FindFirstChildOfClass("Humanoid")
+                    if hrp and hum and hum.Health > 0 then
+                        local dist = (hrp.Position - myHRP.Position).Magnitude
+                        if dist < bestDist then
+                            bestDist = dist
+                            best = getRandomLimb(e) or hrp
+                        end
+                    end
+                end
+            end
+        end
+
+        local function scanNPC(node, depth)
+            if not node then return end
+            for _, enemy in node:GetChildren() do
+                local eHum = enemy:FindFirstChildOfClass("Humanoid")
+                local eRoot = enemy:FindFirstChild("HumanoidRootPart")
+                if eRoot and eHum and eHum.Health > 0 then
+                    local dist = (eRoot.Position - myHRP.Position).Magnitude
+                    if dist < bestDist then
+                        bestDist = dist
+                        best = getRandomLimb(enemy) or eRoot
+                    end
+                elseif depth < 3 and not enemy:IsA("BasePart") then
+                    scanNPC(enemy, depth + 1)
+                end
+            end
+        end
+        scanNPC(WS:FindFirstChild("Enemies"), 0)
+        scanNPC(WS:FindFirstChild("SeaEvents"), 0)
     end
+
+    if _G.GunM1Players then
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p == player then continue end
+            if p:GetAttribute("PvpDisabled") == true then continue end
+            if IsRubberTarget(p) then continue end
+            if not IsSilentAimEnemy(p) then continue end
+            local pChar = p.Character
+            local pHRP = pChar and pChar:FindFirstChild("HumanoidRootPart")
+            local pHum = pChar and pChar:FindFirstChildOfClass("Humanoid")
+            if pHRP and pHum and pHum.Health > 0 then
+                local dist = (pHRP.Position - myHRP.Position).Magnitude
+                if dist < bestDist then
+                    bestDist = dist
+                    best = pHRP
+                end
+            end
+        end
+    end
+
+    return best
 end
 
 function GunAura.Start()
     if running then return end
     running = true
-    task.spawn(function()
+    loopThread = task.spawn(function()
+        while not dragonReady and running do initDragon() task.wait(1) end
+        if not running then return end
+        print("[Sea Events] Dragonstorm ready")
         while running do
-            local tool = equipGun()
-            if tool then
-                local list = getTargets()
-                for i = 1, math.min(#list, CONFIG.MaxTargets) do
-                    fire(tool, list[i].model)
-                end
+            if not (_G.GunM1Mobs or _G.GunM1Players) then task.wait(0.3) continue end
+            task.wait()
+            local char = player.Character
+            if not char then continue end
+            local tool = char:FindFirstChildOfClass("Tool")
+            if not tool or tool.Name ~= "Dragonstorm" then continue end
+            local target = getClosestSeaTarget()
+            if target then
+                fireShot(target.Position, target)
             end
-            task.wait(CONFIG.FireDelay)
         end
     end)
 end
 
 function GunAura.Stop()
     running = false
+    if loopThread then
+        pcall(task.cancel, loopThread)
+        loopThread = nil
+    end
 end
 
-function GunAura.Toggle()
-    if running then GunAura.Stop() else GunAura.Start() end
+function GunAura.IsReady()
+    return dragonReady
 end
+
+return GunAura
 
 createFrame("Fast Attack", function()
 	_G.FastAttackEnabled = not _G.FastAttackEnabled

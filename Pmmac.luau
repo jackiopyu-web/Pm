@@ -1,6 +1,4 @@
 -- PROJECT MOMMY | MACRO SYSTEM ONLY
--- Extracted from Project Spooky Macro System; UI restyled with Project Mommy branding.
--- No unrelated Project Spooky / Project Mommy features are included.
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
